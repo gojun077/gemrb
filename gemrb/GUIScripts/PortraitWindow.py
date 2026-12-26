@@ -108,9 +108,8 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		GemRB.Log(LOG_ERROR, "GetPortraitButtons", "Parties larger than 6 are currently not supported in IWD2! Using 6 ...")
 		return portraitList
 
-	# GUIWORLD doesn't have a separate portraits window, so we need to skip
-	# all this magic when reforming an overflowing party
-	if PartySize > MAX_PARTY_SIZE:
+	# an overflowing party is about to be reformed, so only the reform window needs to show everyone
+	if PartySize > MAX_PARTY_SIZE and Mode != "horizontal":
 		return portraitList
 
 	# generate new buttons by copying from existing ones
@@ -126,10 +125,12 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 	limit = limitStep = 0
 	scale = 0
 	if Mode ==  "horizontal":
-		xOffset += 3*buttonWidth  # width of other controls in party reform; we'll draw on the other side (at least in guiw8, guiw10 has no need for this)
-		maxWidth = windowWidth - xOffset
-		limit = maxWidth
-		limitStep = buttonWidth
+		# continue the row, skipping over the other controls in party reform (needed in guiw8, while guiw10 has space for 11 before them)
+		lastX = portraitList[-1].GetFrame ()["x"]
+		slotStep = lastX - portraitList[-2].GetFrame ()["x"]
+		controls = [Window.GetControl (cid).GetFrame () for cid in (8, 15)] # done, remove
+		controlsLeft = min(c["x"] for c in controls)
+		controlsRight = max(c["x"] + c["w"] for c in controls)
 	else:
 		# reduce it by existing slots + 0 slots in framed views (eg. inventory) and
 		# 1 in main game control (for spacing and any other controls below (ai/select all in bg2))
@@ -149,13 +150,20 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 	for i in range(len(portraitList), PartySize):
 		if limitStep > limit:
 			raise SystemExit("Not enough window space for so many party members (portraits), bailing out! %d vs width/height of %d/%d" %(limit, buttonWidth, buttonHeight))
+		if Mode == "horizontal":
+			lastX += slotStep
+			if lastX < controlsRight and lastX + buttonWidth > controlsLeft:
+				lastX = controlsRight + 8
+			if lastX + buttonWidth > windowWidth:
+				GemRB.Log(LOG_ERROR, "GetPortraitButtons", "Not enough window space for all the party members, showing only %d!" %(i))
+				break
 		nextID = 1000 + i
 		control = Window.GetControl (nextID)
 		if control:
 			portraitList.append(control)
 			continue
 		if Mode ==  "horizontal":
-			button = Window.CreateButton (nextID, xOffset+i*buttonWidth, yOffset, buttonWidth, buttonHeight)
+			button = Window.CreateButton (nextID, lastX, yOffset, buttonWidth, buttonHeight)
 		else:
 			# vertical
 			button = Window.CreateButton (nextID, xOffset, i*buttonHeight+yOffset+i*2*scale, buttonWidth, buttonHeight)
@@ -211,7 +219,7 @@ def SetupPortraitButton (Button, pcID, needControls = 0):
 	# pairwise hotkeys and would prefer the individual ones — so override
 	if pcID == 10:
 		Button.SetHotKey('0', 0, True)
-	else:
+	elif pcID < 10:
 		Button.SetHotKey(chr(ord('0') + pcID), 0, True)
 
 def AddStatusFlagLabel (Button, i):
@@ -431,7 +439,8 @@ def SnapPortraitWindow (snap):
 		pbFrame = portButton.GetFrame ()
 		space = portWinFrame["h"] - 10 - (pbFrame["h"] + 5) * max(6, GemRB.GetPartySize ())
 		if space > portWinFrame["y"] - topWinFrame["y"]:
-			newY -= (portWinFrame["y"] - topWinFrame["y"])
+			# don't push the last portraits of bigger parties off the screen
+			newY = min(topWinFrame["y"], screenH - (portWinFrame["h"] - space))
 		# to resize instead:
 		# FIXME: shrinking the height cuts the window from the top, not the bottom
 		# 	newH = portWinFrame["h"] - space
