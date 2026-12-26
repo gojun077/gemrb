@@ -141,7 +141,7 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		if maxHeight < buttonHeight:
 			scale = 1
 			unused = -40 # space for the controls below the portraits
-			buttonHeight = (windowHeight + unused) // PartySize - 2 # 2 for a quasi border
+			buttonHeight = min(buttonHeight, (windowHeight + unused) // PartySize - 2) # 2 for a quasi border
 			limit = windowHeight - buttonHeight * 6 + unused
 		limitStep = buttonHeight
 
@@ -170,6 +170,7 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		for i, button in enumerate(portraitList):
 			button.SetSize (buttonWidth, buttonHeight)
 			button.SetPos (xOffset, yOffset + i * (buttonHeight + 2))
+			SetupButtonBorders (button)
 
 	return portraitList
 
@@ -198,10 +199,12 @@ def SetupPortraitButton (Button, pcID, needControls = 0):
 	Button.SetAction (lambda btn: GemRB.GameControlLocateActor(btn.Value), IE_ACT_MOUSE_ENTER);
 	Button.SetAction (lambda: GemRB.GameControlLocateActor(-1), IE_ACT_MOUSE_LEAVE)
 
-	AddStatusFlagLabel (Button, pcID)
 	SetupButtonBorders (Button)
-	if GameCheck.IsIWD1 () or GameCheck.IsIWD2 ():
-		AddHPLabel (Button, pcID)
+	# extra portraits (7+) get set up twice when the window opens
+	if not Button.Window.GetControl (199 + pcID):
+		AddStatusFlagLabel (Button, pcID)
+		if GameCheck.IsIWD1 () or GameCheck.IsIWD2 ():
+			AddHPLabel (Button, pcID)
 
 	# if you're using bigger parties, you probably don't care about the
 	# pairwise hotkeys and would prefer the individual ones — so override
@@ -211,11 +214,6 @@ def SetupPortraitButton (Button, pcID, needControls = 0):
 		Button.SetHotKey(chr(ord('0') + pcID), 0, True)
 
 def AddStatusFlagLabel (Button, i):
-	# extra portraits (7+) get set up twice when the window opens
-	label = Button.Window.GetControl (199 + i)
-	if label:
-		return label
-
 	# label for status flags (dialog, store, level up)
 	align = IE_FONT_ALIGN_TOP | IE_FONT_ALIGN_RIGHT | IE_FONT_SINGLE_LINE
 	if GameCheck.IsBG2OrEE ():
