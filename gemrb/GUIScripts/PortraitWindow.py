@@ -125,7 +125,6 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 	windowWidth = windowRect["w"]
 	limit = limitStep = 0
 	scale = 0
-	portraitGap = 0
 	if Mode ==  "horizontal":
 		xOffset += 3*buttonWidth  # width of other controls in party reform; we'll draw on the other side (at least in guiw8, guiw10 has no need for this)
 		maxWidth = windowWidth - xOffset
@@ -140,13 +139,9 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		limit = maxHeight
 		# for framed views, limited to 6, we downscale the buttons to fit, clipping their portraits
 		if maxHeight < buttonHeight:
-			unused = -40 if GameCheck.IsBG1() else 20 # remaining unused space below the portraits
 			scale = 1
-			portraitGap = buttonHeight
-			buttonHeight = (windowHeight + unused) // PartySize
-			if portraitGap == buttonHeight:
-				scale = 0 # ensure idempotence, eg. when this gets called on click
-			portraitGap = portraitGap - buttonHeight - 2 # 2 for a quasi border
+			unused = -40 # space for the controls below the portraits
+			buttonHeight = (windowHeight + unused) // PartySize - 2 # 2 for a quasi border
 			limit = windowHeight - buttonHeight * 6 + unused
 		limitStep = buttonHeight
 
@@ -170,17 +165,11 @@ def GetPortraitButtons (Window, ExtraSlots=0, Mode="vertical"):
 		portraitList.append(button)
 		limit -= limitStep
 
-	# move the buttons back up, to combine the freed space
+	# resize and reposition all the buttons, to combine the freed space
 	if scale:
-		for i in range(PartySize - 1):
-			button = portraitList[i]
+		for i, button in enumerate(portraitList):
 			button.SetSize (buttonWidth, buttonHeight)
-			if i == 0:
-				continue # don't move the first portrait
-			rect = button.GetFrame ()
-			x = rect["x"]
-			y = rect["y"]
-			button.SetPos (x, y-portraitGap*i)
+			button.SetPos (xOffset, yOffset + i * (buttonHeight + 2))
 
 	return portraitList
 
@@ -222,6 +211,11 @@ def SetupPortraitButton (Button, pcID, needControls = 0):
 		Button.SetHotKey(chr(ord('0') + pcID), 0, True)
 
 def AddStatusFlagLabel (Button, i):
+	# extra portraits (7+) get set up twice when the window opens
+	label = Button.Window.GetControl (199 + i)
+	if label:
+		return label
+
 	# label for status flags (dialog, store, level up)
 	align = IE_FONT_ALIGN_TOP | IE_FONT_ALIGN_RIGHT | IE_FONT_SINGLE_LINE
 	if GameCheck.IsBG2OrEE ():
@@ -398,6 +392,12 @@ def UpdatePortraitWindow ():
 			Button.SetVisible(False)
 		else:
 			EnablePortrait(Button)
+
+	# hide the extra portraits (7+) of members that left
+	for i in range(max(6, GemRB.GetPartySize()), MAX_PARTY_SIZE):
+		Button = Window.GetControl (1000 + i)
+		if Button:
+			Button.SetVisible(False)
 
 	return
 
